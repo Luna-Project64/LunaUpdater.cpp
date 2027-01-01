@@ -1,4 +1,5 @@
 #include "release.h"
+#include "names.h"
 
 #include <nlohmann/json.hpp>
 
@@ -9,15 +10,6 @@ using Json = nlohmann::json;
 
 std::optional<Version> ParseVersion(const std::string& text)
 {
-    // The previews of the Linux version are tagged as tp<number>, any real version is newer
-    if (text.compare(0, 2, "tp") == 0)
-    {
-        const std::string number = text.substr(2);
-        if (number.empty() || number.size() > 6 || number.find_first_not_of("0123456789") != std::string::npos)
-            return std::nullopt;
-        return Version{ 0, 0, 0, std::stoi(number) };
-    }
-
     Version version{};
     size_t pos = !text.empty() && (text[0] == 'v' || text[0] == 'V') ? 1 : 0;
     for (size_t part = 0; part < version.size(); part++)
@@ -44,9 +36,14 @@ static std::string GetString(const Json& object, const char* name)
     return it != object.end() && it->is_string() ? it->get<std::string>() : "";
 }
 
-static bool EndsWith(const std::string& text, const std::string& suffix)
+static bool IsPackage(const std::string& name)
 {
-    return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+#ifdef DOWS
+    return name == PackageName;
+#else
+    const std::string extension = ".zip";
+    return name.size() >= extension.size() && name.compare(name.size() - extension.size(), extension.size(), extension) == 0;
+#endif
 }
 
 Release ParseRelease(const std::string& json)
@@ -61,7 +58,7 @@ Release ParseRelease(const std::string& json)
 
     for (const auto& asset : document.value("assets", Json::array()))
     {
-        if (!asset.is_object() || !EndsWith(GetString(asset, "name"), ".zip"))
+        if (!asset.is_object() || !IsPackage(GetString(asset, "name")))
             continue;
 
         release.url = GetString(asset, "browser_download_url");

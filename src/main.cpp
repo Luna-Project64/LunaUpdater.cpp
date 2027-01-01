@@ -11,6 +11,9 @@
 #include <commctrl.h>
 #include <objbase.h>
 #include <shellapi.h>
+#ifdef DOWS
+#include <dows.h>
+#endif
 
 #include <atomic>
 #include <stdexcept>
@@ -103,7 +106,10 @@ static Result Update(App& app)
         throw std::runtime_error("Luna's Project64 is in a folder that you can not write to. Move it to another folder, for example your Desktop, and try again.");
     auto files = ExtractPackage(package, staging);
 
+    // Cancel is disabled when this returns, but it could be pressed during the extraction
     SendMessageW(app.window, WM_INSTALLING, 0, 0);
+    if (app.cancelled)
+        return Result::Cancelled;
     while (!CloseLuna(app.root, CloseTimeoutMs))
     {
         if (SendMessageW(app.window, WM_CLOSE_LUNA_FAILED, 0, 0) != IDRETRY)
@@ -117,6 +123,7 @@ static Result Update(App& app)
 
 static void RunUpdate(App& app)
 {
+    InitThread();
     Result result = Result::Failed;
     try
     {
@@ -247,14 +254,17 @@ static int Run(HINSTANCE instance, const std::vector<std::string>& arguments)
 
 #ifdef DOWS
 __attribute__((visibility("hidden"))) IMAGE_DOS_HEADER __ImageBase;
-extern "C" void dows_init(HMODULE module);
 
-int main(int argc, char** argv)
+static int DowsMain(int argc, char** argv)
 {
-    dows_init(reinterpret_cast<HMODULE>(&__ImageBase));
     int result = Run(reinterpret_cast<HINSTANCE>(&__ImageBase), { argv + 1, argv + argc });
     // DOWS threads are still running and can not be stopped cleanly
     _Exit(result);
+}
+
+int main(int argc, char** argv)
+{
+    return dows_run_main(reinterpret_cast<HMODULE>(&__ImageBase), DowsMain, argc, argv);
 }
 #else
 static std::string Narrow(const std::wstring& text)

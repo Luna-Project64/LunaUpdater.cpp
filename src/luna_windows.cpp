@@ -32,6 +32,10 @@ fs::path AppDataDirectory()
     return fs::path(path) / "Luna-Project64";
 }
 
+void InitThread()
+{
+}
+
 bool LockInstance(const fs::path&)
 {
     // Kept open on purpose, the mutex is released when the process exits

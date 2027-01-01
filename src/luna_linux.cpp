@@ -11,6 +11,8 @@
 
 namespace fs = std::filesystem;
 
+extern "C" void dows_thread_init();
+
 fs::path InstallDirectory()
 {
     return fs::read_symlink("/proc/self/exe").parent_path();
@@ -22,6 +24,11 @@ fs::path AppDataDirectory()
     if (FAILED(SHGetFolderPathA(nullptr, CSIDL_APPDATA, nullptr, 0, path)))
         return {};
     return fs::path(path) / "Luna-Project64";
+}
+
+void InitThread()
+{
+    dows_thread_init();
 }
 
 bool LockInstance(const fs::path& root)
