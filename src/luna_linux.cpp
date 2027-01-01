@@ -5,9 +5,16 @@
 #include <shlobj.h>
 
 #include <fcntl.h>
+#include <signal.h>
 #include <spawn.h>
 #include <sys/file.h>
 #include <unistd.h>
+
+#include <chrono>
+#include <fstream>
+#include <string>
+#include <thread>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -38,9 +45,9 @@ bool LockInstance(const fs::path& root)
     return directory < 0 || flock(directory, LOCK_EX | LOCK_NB) == 0;
 }
 
-// Windows of other processes can not be reached in DOWS and a signal would lose progress, so the user has to close it
-bool CloseLuna(const fs::path& root, unsigned)
+static std::vector<pid_t> FindLuna(const fs::path& root)
 {
+    std::vector<pid_t> pids;
     std::error_code error;
     const std::string executable = (fs::canonical(root, error) / LunaExecutable).string();
     for (fs::directory_iterator it("/proc", error), end; !error && it != end; it.increment(error))
@@ -48,7 +55,38 @@ bool CloseLuna(const fs::path& root, unsigned)
         std::error_code unreadable;
         const std::string running = fs::read_symlink(it->path() / "exe", unreadable).string();
         if (!unreadable && (running == executable || running == executable + " (deleted)"))
+            pids.push_back(std::stoi(it->path().filename().string()));
+    }
+    return pids;
+}
+
+static bool HandlesTerminate(pid_t pid)
+{
+    std::ifstream status("/proc/" + std::to_string(pid) + "/status");
+    const std::string field = "SigCgt:";
+    for (std::string line; std::getline(status, line);)
+    {
+        if (line.compare(0, field.size(), field) == 0)
+            return std::stoull(line.substr(field.size()), nullptr, 16) >> (SIGTERM - 1) & 1;
+    }
+    return false;
+}
+
+bool CloseLuna(const fs::path& root, unsigned timeoutMs)
+{
+    // DOWS turns SIGTERM into WM_CLOSE. Without its handler the signal would kill Luna and lose progress
+    for (pid_t pid : FindLuna(root))
+    {
+        if (HandlesTerminate(pid))
+            kill(pid, SIGTERM);
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
+    while (!FindLuna(root).empty())
+    {
+        if (std::chrono::steady_clock::now() > deadline)
             return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     return true;
 }

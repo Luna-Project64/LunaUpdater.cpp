@@ -24,11 +24,7 @@
 namespace fs = std::filesystem;
 
 static const wchar_t* const Title = L"Luna Updater";
-#ifdef DOWS
-static const wchar_t* const Question = L"\nClose Luna's Project64 before you continue. Do you want to update?";
-#else
 static const wchar_t* const Question = L"\nLuna's Project64 will be closed to install the update. Do you want to update?";
-#endif
 static const unsigned CloseTimeoutMs = 15000;
 
 enum : UINT
